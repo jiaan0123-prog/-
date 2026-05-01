@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang='zh-Hant'>
+<head>
+<meta charset='UTF-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1.0'>
+<title>記帳小幫手</title>
+<style>
+body{font-family:-apple-system,BlinkMacSystemFont,'Noto Sans TC',sans-serif;background:#f6f8fb;margin:0;padding:20px;color:#222}
+.wrap{max-width:620px;margin:auto}
+.card{background:#fff;border-radius:22px;padding:22px;margin-bottom:18px;box-shadow:0 10px 25px rgba(0,0,0,.08)}
+h1,h2,h3{margin:0 0 12px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.tab{padding:14px;border-radius:16px;text-align:center;font-weight:800;cursor:pointer;background:#f1f5f9}
+.active.exp{background:#fee2e2}.active.inc{background:#dcfce7}
+input,select,button{width:100%;padding:14px;border-radius:14px;border:1px solid #ddd;font-size:16px;margin-top:8px}
+button{background:#ff9800;color:#fff;font-weight:800;border:0;cursor:pointer}
+.clearBtn{background:#64748b;margin-top:8px}
+.addAccountBtn{background:#2563eb;margin-top:8px}
+.small{font-size:13px;color:#666;line-height:1.6}
+.row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.box{background:#f8fafc;padding:12px;border-radius:16px;text-align:center}
+.num{font-size:20px;font-weight:900}
+.accountCard{background:#f8fafc;border-radius:18px;padding:16px;margin-top:12px}
+.accountHeader{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.removeAccount{width:auto;background:#e5e7eb;color:#333;padding:7px 10px;font-size:13px;margin-top:0}
+.listItem{padding:12px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.deleteOne{width:auto;background:#e5e7eb;color:#333;padding:7px 10px;font-size:13px;margin-top:0}
+.green{color:#16a34a}.red{color:#dc2626}.blue{color:#2563eb}.orange{color:#f97316}
+</style>
+</head>
+<body>
+<div class='wrap'>
+<div class='card'>
+<h1>📒 記帳小幫手</h1>
+<p class='small'>可依月份資料夾分別記錄，也可以自己建立帳戶，例如：薪水戶、生活費戶、旅遊基金、投資戶。</p>
+
+<label>月份資料夾</label>
+<input id='monthFolder' type='month' onchange='changeMonth()'>
+
+<div class='tabs'>
+<div id='exp' class='tab active exp' onclick="setType('支出')">💸 支出</div>
+<div id='inc' class='tab' onclick="setType('收入')">💰 收入</div>
+</div>
+
+<label>帳戶</label>
+<select id='account'></select>
+<div class='row2'>
+<input id='newAccountName' placeholder='新增帳戶名稱（例如：旅遊基金）'>
+<button class='addAccountBtn' onclick='addAccount()'>新增帳戶</button>
+</div>
+
+<input id='name' placeholder='項目 / 來源（午餐、薪水）'>
+<input id='amount' type='number' placeholder='金額'>
+
+<select id='category'>
+<option>餐飲</option>
+<option>交通</option>
+<option>購物</option>
+<option>娛樂</option>
+<option>薪水</option>
+<option>其他</option>
+</select>
+
+<input id='customCategory' placeholder='或自己輸入類別（例如：旅遊、寵物、學費）'>
+
+<button onclick='addRecord()'>新增記帳</button>
+<button class='clearBtn' onclick='clearMonth()'>清除本月資料</button>
+<p class='small'>如果有輸入自訂類別，會優先使用自訂類別。</p>
+</div>
+
+<div class='card'>
+<h2>📊 本月總統計</h2>
+<div class='row'>
+<div class='box'>收入<div id='income' class='num green'>0</div></div>
+<div class='box'>支出<div id='expense' class='num red'>0</div></div>
+<div class='box'>結餘<div id='balance' class='num blue'>0</div></div>
+</div>
+</div>
+
+<div class='card'>
+<h2>📁 帳戶分開統計</h2>
+<div id='accountStats'></div>
+</div>
+
+<div class='card'>
+<h2>📒 紀錄</h2>
+<div id='list'>目前沒有資料</div>
+</div>
+</div>
+
+<script>
+let type='支出';
+let currentMonth=new Date().toISOString().slice(0,7);
+let data=[];
+let accounts=JSON.parse(localStorage.getItem('accounts')||'["生活費帳","薪水帳"]');
+
+function storageKey(){return 'records_'+currentMonth;}
+
+function saveAccounts(){localStorage.setItem('accounts',JSON.stringify(accounts));}
+
+function renderAccounts(){
+let accountSelect=document.getElementById('account');
+accountSelect.innerHTML=accounts.map(a=>`<option>${a}</option>`).join('');
+}
+
+function addAccount(){
+let name=document.getElementById('newAccountName').value.trim();
+if(!name){alert('請輸入帳戶名稱');return;}
+if(accounts.includes(name)){alert('這個帳戶已經存在');return;}
+accounts.push(name);
+saveAccounts();
+document.getElementById('newAccountName').value='';
+renderAccounts();
+render();
+}
+
+function removeAccount(name){
+let used=data.some(x=>x.account===name);
+if(used){alert('這個帳戶已有記帳紀錄，請先刪除相關紀錄後再刪帳戶。');return;}
+if(accounts.length<=1){alert('至少要保留一個帳戶');return;}
+if(confirm('確定刪除帳戶：'+name+'？')){
+accounts=accounts.filter(a=>a!==name);
+saveAccounts();
+renderAccounts();
+render();
+}
+}
+
+function loadMonth(){
+data=JSON.parse(localStorage.getItem(storageKey())||'[]');
+render();
+}
+
+function changeMonth(){
+currentMonth=document.getElementById('monthFolder').value || new Date().toISOString().slice(0,7);
+loadMonth();
+}
+
+function setType(t){
+type=t;
+document.getElementById('exp').className='tab'+(t==='支出'?' active exp':'');
+document.getElementById('inc').className='tab'+(t==='收入'?' active inc':'');
+}
+
+function addRecord(){
+let account=document.getElementById('account').value;
+let name=document.getElementById('name').value.trim();
+let amount=Number(document.getElementById('amount').value);
+let category=document.getElementById('customCategory').value.trim() || document.getElementById('category').value;
+
+if(!account){alert('請先新增或選擇帳戶');return;}
+if(!name||!amount){alert('請輸入完整資料');return;}
+
+data.unshift({id:Date.now(),type,account,name,amount,category,time:new Date().toLocaleString('zh-TW')});
+localStorage.setItem(storageKey(),JSON.stringify(data));
+
+document.getElementById('name').value='';
+document.getElementById('amount').value='';
+document.getElementById('customCategory').value='';
+
+render();
+}
+
+function deleteRecord(id){
+data=data.filter(x=>x.id!==id);
+localStorage.setItem(storageKey(),JSON.stringify(data));
+render();
+}
+
+function clearMonth(){
+if(confirm('確定要清除這個月份的所有資料嗎？')){
+data=[];
+localStorage.removeItem(storageKey());
+render();
+}
+}
+
+function sumBy(filterFn,typeName){
+return data.filter(x=>filterFn(x)&&x.type===typeName).reduce((a,b)=>a+b.amount,0);
+}
+
+function render(){
+let income=sumBy(()=>true,'收入');
+let expense=sumBy(()=>true,'支出');
+
+document.getElementById('income').innerText=income.toLocaleString();
+document.getElementById('expense').innerText=expense.toLocaleString();
+document.getElementById('balance').innerText=(income-expense).toLocaleString();
+
+let stats=document.getElementById('accountStats');
+stats.innerHTML=accounts.map(account=>{
+let accIncome=sumBy(x=>x.account===account,'收入');
+let accExpense=sumBy(x=>x.account===account,'支出');
+let accBalance=accIncome-accExpense;
+return `
+<div class='accountCard'>
+<div class='accountHeader'>
+<h3>📂 ${account}</h3>
+<button class='removeAccount' onclick="removeAccount('${account.replace(/'/g,"\'")}')">刪除帳戶</button>
+</div>
+<div class='row'>
+<div class='box'>收入<div class='num green'>${accIncome.toLocaleString()}</div></div>
+<div class='box'>支出<div class='num red'>${accExpense.toLocaleString()}</div></div>
+<div class='box'>結餘<div class='num blue'>${accBalance.toLocaleString()}</div></div>
+</div>
+</div>`;
+}).join('');
+
+if(data.length){
+let grouped={};
+data.forEach(x=>{if(!grouped[x.account]) grouped[x.account]=[]; grouped[x.account].push(x);});
+
+document.getElementById('list').innerHTML=Object.keys(grouped).map(acc=>{
+let rows=grouped[acc].map(x=>`
+<div class='listItem'>
+<div>
+${x.type==='收入'?'💰':'💸'} <b>${x.name}</b> (${x.category})<br>
+<small>${x.time}</small>
+</div>
+<div>
+<span class='${x.type==='收入'?'green':'red'}'>${x.type==='收入'?'+':'-'}${x.amount.toLocaleString()}</span><br>
+<button class='deleteOne' onclick='deleteRecord(${x.id})'>刪除</button>
+</div>
+</div>`).join('');
+return `
+<div class='accountCard'>
+<h3>📂 ${acc}</h3>
+${rows}
+</div>`;
+}).join('');
+}else{
+document.getElementById('list').innerHTML='目前沒有資料';
+}
+}
+
+document.getElementById('monthFolder').value=currentMonth;
+renderAccounts();
+loadMonth();
+</script>
+</body>
+</html>
